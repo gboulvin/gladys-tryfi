@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-06
+
 ### Added
 
 - TryFi integration: one Gladys device per dog collar of the TryFi account (cloud, email and password), with battery, charging, GPS position (latitude and longitude), place, walk state, steps, distance and sleep of the day.
@@ -29,4 +31,5 @@ the notes of the version's GitHub Release.
 
 - The demonstration devices, the Open-Meteo weather example and their manifest entries, tests and documentation.
 
-[Unreleased]: https://github.com/gboulvin/gladys-tryfi/commits/main
+[Unreleased]: https://github.com/gboulvin/gladys-tryfi/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gboulvin/gladys-tryfi/releases/tag/v1.1.0

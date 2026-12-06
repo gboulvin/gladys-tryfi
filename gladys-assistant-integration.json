@@ -8,8 +8,8 @@
     "de": "TryFi-GPS-Hundehalsbänder: Standort, Akku, Aktivität, Verloren-Modus",
     "es": "Collares GPS TryFi para perros: ubicación, batería, actividad, modo perdido"
   },
-  "version": "1.0.0",
-  "docker_image": "ghcr.io/gboulvin/gladys-tryfi:1.0.0",
+  "version": "1.1.0",
+  "docker_image": "ghcr.io/gboulvin/gladys-tryfi:1.1.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/gboulvin/gladys-tryfi/main/cover.png",
   "categories": ["appliances", "network"],
