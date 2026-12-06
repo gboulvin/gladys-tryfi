@@ -2,7 +2,7 @@
   "name": "gladys-tryfi",
   "version": "1.0.0",
   "private": true,
-  "description": "Official starter template to build an external integration for Gladys Assistant with the JavaScript SDK.",
+  "description": "TryFi GPS dog collars for Gladys Assistant: location, battery, activity, lost mode.",
   "type": "module",
   "main": "index.js",
   "scripts": {

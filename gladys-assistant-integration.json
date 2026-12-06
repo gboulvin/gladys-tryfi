@@ -4,176 +4,556 @@
   "name": "TryFi",
   "description": {
     "en": "TryFi GPS dog collars: location, battery, activity, lost mode",
-    "fr": "Intégration TryFi pour Gladys Assistant.",
-    "de": "TryFi-Integration für Gladys Assistant.",
-    "es": "Integración de TryFi para Gladys Assistant."
+    "fr": "Colliers GPS TryFi : position, batterie, activité, mode perdu",
+    "de": "TryFi-GPS-Hundehalsbänder: Standort, Akku, Aktivität, Verloren-Modus",
+    "es": "Collares GPS TryFi para perros: ubicación, batería, actividad, modo perdido"
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/gboulvin/gladys-tryfi:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/gboulvin/gladys-tryfi/main/cover.png",
   "categories": ["appliances", "network"],
-  "transports": ["local", "cloud"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Getting started",
+        "fr": "Pour commencer",
+        "de": "Erste Schritte",
+        "es": "Primeros pasos"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Enter the email and password of your TryFi account (the one of the mobile app). The integration reads your collars from the TryFi cloud: there is no local API.",
+        "fr": "Saisissez l'e-mail et le mot de passe de votre compte TryFi (celui de l'application mobile). L'intégration lit vos colliers depuis le cloud TryFi : il n'existe pas d'API locale.",
+        "de": "Geben Sie E-Mail und Passwort Ihres TryFi-Kontos ein (das der Mobil-App). Die Integration liest Ihre Halsbänder aus der TryFi-Cloud: Es gibt keine lokale API.",
+        "es": "Introduzca el correo y la contraseña de su cuenta TryFi (la de la app móvil). La integración lee sus collares desde la nube de TryFi: no existe API local."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://tryfi.com",
+          "label": {
+            "en": "TryFi website",
+            "fr": "Site TryFi",
+            "de": "TryFi-Website",
+            "es": "Sitio de TryFi"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "email",
+      "type": "string",
+      "label": {
+        "en": "TryFi email",
+        "fr": "E-mail TryFi",
+        "de": "TryFi-E-Mail",
+        "es": "Correo de TryFi"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "placeholder": {
+        "en": "e.g. you@example.com",
+        "fr": "ex. vous@exemple.fr",
+        "de": "z. B. sie@beispiel.de",
+        "es": "p. ej. usted@ejemplo.es"
+      },
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "en": "TryFi password",
+        "fr": "Mot de passe TryFi",
+        "de": "TryFi-Passwort",
+        "es": "Contraseña de TryFi"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
+      "required": true
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often the TryFi cloud is read, in seconds (one minute minimum).",
+        "fr": "Fréquence de lecture du cloud TryFi, en secondes (une minute minimum).",
+        "de": "Wie oft die TryFi-Cloud gelesen wird, in Sekunden (mindestens eine Minute).",
+        "es": "Frecuencia de lectura de la nube TryFi, en segundos (mínimo un minuto)."
       },
       "required": false,
-      "default": 300,
+      "default": 120,
       "min": 60,
       "max": 3600
+    },
+    {
+      "key": "low_battery_threshold",
+      "type": "number",
+      "label": {
+        "en": "Low battery threshold (%)",
+        "fr": "Seuil de batterie faible (%)",
+        "de": "Schwelle für schwachen Akku (%)",
+        "es": "Umbral de batería baja (%)"
+      },
+      "description": {
+        "en": "The “Battery low” trigger fires when a collar falls below this level.",
+        "fr": "Le déclencheur « Batterie faible » part quand un collier passe sous ce niveau.",
+        "de": "Der Auslöser „Akku schwach“ startet, wenn ein Halsband diesen Wert unterschreitet.",
+        "es": "El activador «Batería baja» salta cuando un collar baja de este nivel."
+      },
+      "required": false,
+      "default": 20,
+      "min": 1,
+      "max": 99
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "lost_mode_changed",
+      "label": {
+        "en": "Lost mode changed",
+        "fr": "Mode perdu modifié",
+        "de": "Verloren-Modus geändert",
+        "es": "Modo perdido cambiado"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "The lost mode of a collar was turned on or off.",
+        "fr": "Le mode perdu d'un collier a été activé ou désactivé.",
+        "de": "Der Verloren-Modus eines Halsbands wurde ein- oder ausgeschaltet.",
+        "es": "El modo perdido de un collar se activó o desactivó."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Collar",
+            "fr": "Collier",
+            "de": "Halsband",
+            "es": "Collar"
+          }
         },
         {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "key": "mode",
+          "type": "select",
+          "label": {
+            "en": "New mode",
+            "fr": "Nouveau mode",
+            "de": "Neuer Modus",
+            "es": "Nuevo modo"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "lost",
+              "label": {
+                "en": "Lost",
+                "fr": "Perdu",
+                "de": "Verloren",
+                "es": "Perdido"
+              }
+            },
+            {
+              "value": "normal",
+              "label": {
+                "en": "Normal",
+                "fr": "Normal",
+                "de": "Normal",
+                "es": "Normal"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "pet",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Dog name",
+            "fr": "Nom du chien",
+            "de": "Name des Hundes",
+            "es": "Nombre del perro"
+          }
+        },
+        {
+          "key": "mode",
+          "type": "string",
+          "label": {
+            "en": "New mode",
+            "fr": "Nouveau mode",
+            "de": "Neuer Modus",
+            "es": "Nuevo modo"
+          }
+        }
+      ]
+    },
+    {
+      "key": "activity_changed",
+      "label": {
+        "en": "Activity changed",
+        "fr": "Activité modifiée",
+        "de": "Aktivität geändert",
+        "es": "Actividad cambiada"
+      },
+      "description": {
+        "en": "A dog started or ended a walk.",
+        "fr": "Un chien commence ou termine une balade.",
+        "de": "Ein Hund beginnt oder beendet einen Spaziergang.",
+        "es": "Un perro empieza o termina un paseo."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Collar",
+            "fr": "Collier",
+            "de": "Halsband",
+            "es": "Collar"
+          }
+        },
+        {
+          "key": "activity",
+          "type": "select",
+          "label": {
+            "en": "New activity",
+            "fr": "Nouvelle activité",
+            "de": "Neue Aktivität",
+            "es": "Nueva actividad"
+          },
+          "options": [
+            {
+              "value": "walk",
+              "label": {
+                "en": "Walk",
+                "fr": "Balade",
+                "de": "Spaziergang",
+                "es": "Paseo"
+              }
+            },
+            {
+              "value": "rest",
+              "label": {
+                "en": "Rest",
+                "fr": "Repos",
+                "de": "Ruhe",
+                "es": "Descanso"
+              }
+            }
+          ]
+        }
+      ],
+      "variables": [
+        {
+          "key": "pet",
+          "type": "string",
+          "label": {
+            "en": "Dog name",
+            "fr": "Nom du chien",
+            "de": "Name des Hundes",
+            "es": "Nombre del perro"
+          }
+        },
+        {
+          "key": "activity",
+          "type": "string",
+          "label": {
+            "en": "New activity",
+            "fr": "Nouvelle activité",
+            "de": "Neue Aktivität",
+            "es": "Nueva actividad"
+          }
+        },
+        {
+          "key": "place",
+          "type": "string",
+          "label": {
+            "en": "Place",
+            "fr": "Lieu",
+            "de": "Ort",
+            "es": "Lugar"
+          }
+        }
+      ]
+    },
+    {
+      "key": "battery_low",
+      "label": {
+        "en": "Battery low",
+        "fr": "Batterie faible",
+        "de": "Akku schwach",
+        "es": "Batería baja"
+      },
+      "description": {
+        "en": "A collar battery fell below the configured threshold.",
+        "fr": "La batterie d'un collier est passée sous le seuil configuré.",
+        "de": "Der Akku eines Halsbands ist unter die eingestellte Schwelle gefallen.",
+        "es": "La batería de un collar bajó del umbral configurado."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Collar",
+            "fr": "Collier",
+            "de": "Halsband",
+            "es": "Collar"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "pet",
+          "type": "string",
+          "label": {
+            "en": "Dog name",
+            "fr": "Nom du chien",
+            "de": "Name des Hundes",
+            "es": "Nombre del perro"
+          }
+        },
+        {
+          "key": "battery",
+          "type": "number",
+          "label": {
+            "en": "Battery (%)",
+            "fr": "Batterie (%)",
+            "de": "Akku (%)",
+            "es": "Batería (%)"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "set_lost_mode",
+      "label": {
+        "en": "Set the lost mode",
+        "fr": "Régler le mode perdu",
+        "de": "Verloren-Modus einstellen",
+        "es": "Ajustar el modo perdido"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Turn the lost mode of a collar on or off.",
+        "fr": "Active ou désactive le mode perdu d'un collier.",
+        "de": "Schaltet den Verloren-Modus eines Halsbands ein oder aus.",
+        "es": "Activa o desactiva el modo perdido de un collar."
+      },
+      "timeout_seconds": 30,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Collar",
+            "fr": "Collier",
+            "de": "Halsband",
+            "es": "Collar"
+          },
           "required": true
+        },
+        {
+          "key": "mode",
+          "type": "select",
+          "label": {
+            "en": "Mode",
+            "fr": "Mode",
+            "de": "Modus",
+            "es": "Modo"
+          },
+          "required": true,
+          "default": "lost",
+          "options": [
+            {
+              "value": "lost",
+              "label": {
+                "en": "Lost",
+                "fr": "Perdu",
+                "de": "Verloren",
+                "es": "Perdido"
+              }
+            },
+            {
+              "value": "normal",
+              "label": {
+                "en": "Normal",
+                "fr": "Normal",
+                "de": "Normal",
+                "es": "Normal"
+              }
+            }
+          ]
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "lost",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Lost mode on",
+            "fr": "Mode perdu actif",
+            "de": "Verloren-Modus an",
+            "es": "Modo perdido activo"
+          }
+        }
+      ]
+    },
+    {
+      "key": "set_light",
+      "label": {
+        "en": "Set the collar light",
+        "fr": "Régler la lumière du collier",
+        "de": "Halsbandlicht einstellen",
+        "es": "Ajustar la luz del collar"
+      },
+      "description": {
+        "en": "Turn the light of a collar on or off.",
+        "fr": "Allume ou éteint la lumière d'un collier.",
+        "de": "Schaltet das Licht eines Halsbands ein oder aus.",
+        "es": "Enciende o apaga la luz de un collar."
+      },
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Collar",
+            "fr": "Collier",
+            "de": "Halsband",
+            "es": "Collar"
+          },
+          "required": true
+        },
+        {
+          "key": "state",
+          "type": "select",
+          "label": {
+            "en": "Light",
+            "fr": "Lumière",
+            "de": "Licht",
+            "es": "Luz"
+          },
+          "required": true,
+          "default": "on",
+          "options": [
+            {
+              "value": "on",
+              "label": {
+                "en": "On",
+                "fr": "Allumée",
+                "de": "An",
+                "es": "Encendida"
+              }
+            },
+            {
+              "value": "off",
+              "label": {
+                "en": "Off",
+                "fr": "Éteinte",
+                "de": "Aus",
+                "es": "Apagada"
+              }
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "key": "light_on",
+          "type": "boolean",
+          "label": {
+            "en": "Light on",
+            "fr": "Lumière allumée",
+            "de": "Licht an",
+            "es": "Luz encendida"
+          }
+        }
+      ]
+    },
+    {
+      "key": "refresh_collars",
+      "label": {
+        "en": "Refresh the collars",
+        "fr": "Rafraîchir les colliers",
+        "de": "Halsbänder aktualisieren",
+        "es": "Actualizar los collares"
+      },
+      "description": {
+        "en": "Read the TryFi cloud now.",
+        "fr": "Lit le cloud TryFi tout de suite.",
+        "de": "Liest die TryFi-Cloud sofort.",
+        "es": "Lee la nube de TryFi ahora."
+      },
+      "timeout_seconds": 60,
+      "outputs": [
+        {
+          "key": "collars",
+          "type": "number",
+          "label": {
+            "en": "Collars found",
+            "fr": "Colliers trouvés",
+            "de": "Gefundene Halsbänder",
+            "es": "Collares encontrados"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "collar",
+      "label": {
+        "en": "Dog collar",
+        "fr": "Collier du chien",
+        "de": "Hundehalsband",
+        "es": "Collar del perro"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Battery, steps, activity, place and lost mode of one dog.",
+        "fr": "Batterie, pas, activité, lieu et mode perdu d'un chien.",
+        "de": "Akku, Schritte, Aktivität, Ort und Verloren-Modus eines Hundes.",
+        "es": "Batería, pasos, actividad, lugar y modo perdido de un perro."
+      },
+      "icon": "map-pin",
+      "settings": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Collar",
+            "fr": "Collier",
+            "de": "Halsband",
+            "es": "Collar"
+          },
+          "required": true
+        }
+      ],
+      "action_timeout_seconds": 30
     }
   ]
 }

@@ -2,9 +2,9 @@
 
 TryFi GPS dog collars: location, battery, activity, lost mode
 
-_Intégration TryFi pour Gladys Assistant._
+_Colliers GPS TryFi pour Gladys Assistant : position, batterie, activité, mode perdu._
 
-An external integration for [Gladys Assistant](https://gladysassistant.com), built with the official SDK [`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js) (`^0.16.1`), from the [official JavaScript template](https://github.com/GladysAssistant/integration-template-js).
+An external integration for [Gladys Assistant](https://gladysassistant.com), built with the official SDK [`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js) (`^0.16.1`), from the [official JavaScript template](https://github.com/GladysAssistant/integration-template-js). It reads the collars from the TryFi cloud (no local API).
 
 > Status: in development. Follow the progress in the [issues](https://github.com/gboulvin/gladys-tryfi/issues).
 

@@ -2,76 +2,95 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateWidgetContent } from '@gladysassistant/integration-sdk';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
+import { COLLAR_WIDGET, WIDGETS, WIDGET_ACTIONS } from '../src/widgets.js';
+import { createTracker } from '../src/tracker.js';
+import { collarExternalId } from '../src/devices/collar.js';
 import { buildDiscoveredDevices } from '../src/devices/index.js';
-import { simulateLanSession } from '../src/devices/plug.js';
-import { DEMO_STATUS_WIDGET, WIDGETS, refreshWidgets } from '../src/widgets.js';
 import { normalizeConfig } from '../src/config.js';
+import { CREDENTIALS, PET, createFakeClient } from './fixtures.js';
 
-const gladys = createFakeGladys();
-const config = normalizeConfig();
-const demoStatus = WIDGETS[DEMO_STATUS_WIDGET];
+const config = normalizeConfig(CREDENTIALS);
+const widget = WIDGETS[COLLAR_WIDGET];
 
-// What the SDK passes to onWidgetGet, plus the config index.js adds.
-const getContent = (cfg = config) =>
-  demoStatus.get(gladys, { settings: {}, language: 'en', units: 'metric', config: cfg });
+function setup(pet = PET) {
+  const client = createFakeClient([pet]);
+  const tracker = createTracker({ clientFactory: () => client });
+  tracker.configure(config);
+  const gladys = createFakeGladys();
+  const context = { tracker, gladys, config };
+  const settings = { collar: collarExternalId(gladys, pet.id) };
+  return { client, context, gladys, settings };
+}
 
-test('the demo_status content is rendered exactly as sent', async () => {
+test('the collar content is rendered exactly as sent', async () => {
+  const { context, settings } = setup();
+  const content = await widget.get(context, { settings });
   // [] = nothing the core would drop, truncate or trim to the content budget.
-  assert.deepEqual(validateWidgetContent(await getContent()), []);
+  assert.deepEqual(validateWidgetContent(content), []);
 });
 
-test('the degraded plug connection content is valid too', async () => {
-  simulateLanSession(false);
-  try {
-    const content = await getContent();
-    assert.deepEqual(validateWidgetContent(content), []);
-    const status = content.components.find((component) => component.type === 'status');
-    assert.ok(
-      status.items.some((item) => item.color === 'warning'),
-      'degraded shows a warning',
-    );
-  } finally {
-    simulateLanSession(true);
-  }
+test('the lost mode content is valid and offers to end it', async () => {
+  const { context, settings } = setup({ ...PET, lost: true, activity: 'walk', ledOn: true });
+  const content = await widget.get(context, { settings });
+  assert.deepEqual(validateWidgetContent(content), []);
+  const buttons = content.components.filter((c) => c.type === 'button');
+  const lostButton = buttons.find((b) => b.action.key === WIDGET_ACTIONS.LOST_MODE);
+  assert.equal(lostButton.action.params.lost, false);
+  assert.ok(!lostButton.action.confirm, 'ending the lost mode needs no confirmation');
+});
+
+test('turning the lost mode on asks for a confirmation', async () => {
+  const { context, settings } = setup();
+  const content = await widget.get(context, { settings });
+  const button = content.components.find((c) => c.action?.key === WIDGET_ACTIONS.LOST_MODE);
+  assert.equal(button.action.confirm, true);
+  assert.equal(button.action.params.lost, true);
 });
 
 test('the live tiles reference features the integration publishes', async () => {
+  const { context, gladys, settings } = setup();
+  await context.tracker.refresh(gladys, config);
   const featureIds = new Set(
-    buildDiscoveredDevices(gladys, config).flatMap((device) =>
-      device.features.map((feature) => feature.external_id),
+    buildDiscoveredDevices(gladys, context.tracker.pets).flatMap((d) =>
+      d.features.map((f) => f.external_id),
     ),
   );
-  const liveTiles = (await getContent()).components.filter((c) => c.device_feature);
-  assert.ok(liveTiles.length > 0, 'the template demonstrates a device-bound tile');
-  for (const tile of liveTiles) {
+  const tiles = (await widget.get(context, { settings })).components.filter(
+    (c) => c.device_feature,
+  );
+  assert.ok(tiles.length > 0, 'at least one device-bound tile');
+  for (const tile of tiles) {
     assert.ok(featureIds.has(tile.device_feature), `unknown feature ${tile.device_feature}`);
   }
 });
 
-test('every button action of the content is handled and answers a short toast', async () => {
-  const buttons = (await getContent()).components.filter((c) => c.type === 'button' && c.action);
-  assert.ok(buttons.length > 0, 'the template demonstrates a widget action');
-  for (const { action } of buttons) {
-    const message = await demoStatus.action(gladys, {
-      actionKey: action.key,
-      params: action.params ?? {},
-      settings: {},
-      config,
-    });
-    assert.ok(message.en, 'the toast carries at least the mandatory `en` text');
-    assert.ok(message.en.length <= 200, 'toasts are capped at 200 characters');
-  }
+test('without a chosen collar the widget shows a valid empty state', async () => {
+  const { context } = setup();
+  const content = await widget.get(context, { settings: {} });
+  assert.deepEqual(validateWidgetContent(content), []);
+  assert.equal(content.components.length, 1);
 });
 
-test('an unknown widget action fails, so the user sees the error', async () => {
-  await assert.rejects(
-    demoStatus.action(gladys, { actionKey: 'unknown', params: {}, settings: {}, config }),
-    /Unknown widget action/,
-  );
+test('the lost mode button runs the command and answers a toast', async () => {
+  const { client, context, settings } = setup();
+  const toast = await widget.action(context, {
+    actionKey: WIDGET_ACTIONS.LOST_MODE,
+    params: { device: settings.collar, lost: true },
+  });
+  assert.ok(toast.en);
+  assert.deepEqual(client.calls.at(-1), ['setLostMode', 'MOD1', true]);
 });
 
-test('refreshWidgets nudges every widget', () => {
-  const fresh = createFakeGladys();
-  refreshWidgets(fresh);
-  assert.deepEqual(fresh.fake.widgetRefreshes, Object.keys(WIDGETS));
+test('the light button runs the command', async () => {
+  const { client, context, settings } = setup();
+  await widget.action(context, {
+    actionKey: WIDGET_ACTIONS.LIGHT,
+    params: { device: settings.collar, on: true },
+  });
+  assert.deepEqual(client.calls.at(-1), ['setLed', 'MOD1', true]);
+});
+
+test('an unknown widget action is refused', async () => {
+  const { context } = setup();
+  await assert.rejects(widget.action(context, { actionKey: 'nope', params: {} }), /Unknown/);
 });

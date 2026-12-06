@@ -1,12 +1,11 @@
 // -----------------------------------------------------------------------------
 // Entry point of the Gladys external integration.
 //
-// Role of this file: wire the SDK to the device catalog (src/devices/). It holds
-// NO hardware logic: all the control "work" lives in the device modules. This
-// file only:
+// Role of this file: wire the SDK to the TryFi tracker (src/tracker.js). It
+// holds NO TryFi logic. It only:
 //   1. instantiates the SDK (connection, auth, reconnection: handled for you);
 //   2. registers the event handlers BEFORE connect();
-//   3. connects and publishes the discovered devices.
+//   3. connects and publishes the collars found in the TryFi account.
 //
 // Environment variables provided by the Gladys supervisor to the container:
 //   - GLADYS_HOST_API_URL         (host API URL)
@@ -17,202 +16,171 @@
 
 import { GladysIntegration, logger } from '@gladysassistant/integration-sdk';
 import { normalizeConfig } from './src/config.js';
-import {
-  DEVICE_BLUEPRINTS,
-  buildDiscoveredDevices,
-  buildTransportEntries,
-  createPoller,
-  findBlueprintByDevice,
-  identifyDevice,
-} from './src/devices/index.js';
+import { findPetByDevice } from './src/devices/index.js';
+import { MESSAGES, failureMessage } from './src/i18n.js';
 import { SCENE_ACTIONS } from './src/scenes.js';
+import { createTracker } from './src/tracker.js';
 import { WIDGETS, refreshWidgets } from './src/widgets.js';
 
 const gladys = new GladysIntegration();
+const tracker = createTracker();
 
 // Current configuration (hot-reloaded via onConfigUpdated).
 let config = normalizeConfig();
 
-// Cleanup functions for the "push" subscriptions (e.g. the motion sensor).
-let pushCleanups = [];
+// What the scene action and widget handlers share. `config` is a getter: it is
+// replaced on every configuration update.
+const context = {
+  tracker,
+  gladys,
+  get config() {
+    return config;
+  },
+};
+
+// Ids of the collars last published, to re-publish only when they change.
+let publishedIds = '';
+// Last connection status reported, to report only the changes.
+let reportedStatus = null;
+
+async function reportStatus(err) {
+  const key = err ? `error:${err.code ?? err.message}` : 'ok';
+  if (key === reportedStatus) {
+    return;
+  }
+  reportedStatus = key;
+  await (
+    err ? gladys.setConnectionStatus(false, failureMessage(err)) : gladys.setConnectionStatus(true)
+  ).catch(() => {});
+}
+
+// Publish the collars of the account (idempotent: upsert by external_id).
+async function publishDevices({ force = false } = {}) {
+  const ids = tracker.pets.map((pet) => pet.id).join(',');
+  if (!force && ids === publishedIds) {
+    return;
+  }
+  publishedIds = ids;
+  await gladys.publishDiscoveredDevices(tracker.discoveredDevices(gladys));
+}
+
+// Read the cloud now, publish the devices and report the connection status.
+async function syncAccount() {
+  if (!tracker.ready) {
+    await gladys.setConnectionStatus(false, MESSAGES.noCredentials).catch(() => {});
+    reportedStatus = 'credentials';
+    return;
+  }
+  try {
+    await tracker.refresh(gladys, config);
+    await publishDevices();
+    await reportStatus();
+    refreshWidgets(gladys);
+  } catch (err) {
+    logger.error('TryFi read failed', err.message);
+    await reportStatus(err);
+    throw err;
+  }
+}
 
 // --- Discovery: Gladys asks for the list of devices --------------------------
 gladys.onScanRequest(async () => {
-  logger.info('onScanRequest -> publishing discovered devices');
-  await gladys.publishDiscoveredDevices(buildDiscoveredDevices(gladys, config));
+  logger.info('onScanRequest -> reading the TryFi account');
+  await syncAccount();
+  await publishDevices({ force: true });
 });
 
 // --- Command: the user acts on a controllable feature ------------------------
 gladys.onSetValue(async (device, feature, value) => {
   logger.info(`onSetValue <- ${feature.external_id} = ${value}`);
-  const blueprint = findBlueprintByDevice(gladys, device);
-  if (!blueprint || typeof blueprint.onSetValue !== 'function') {
+  const pet = findPetByDevice(gladys, await tracker.ensurePets(gladys, config), device);
+  if (!pet) {
     // Throw: the SDK sends a success:false acknowledgement to Gladys.
-    throw new Error(`No command handler for ${device.external_id}`);
+    throw new Error(`No TryFi collar for ${device.external_id}`);
   }
-  await blueprint.onSetValue(gladys, { device, feature, value, config });
-});
-
-// --- Camera: Gladys needs a FRESH image of a camera device -------------------
-// Triggered by the dashboard live view or a chat intent. The resolved
-// `image/jpg;base64,...` string (≤ 150 KB) is acked back to Gladys; the ack is
-// awaited under 15 s (not the usual 5 s), so a real capture fits.
-gladys.onGetImage(async (device) => {
-  logger.info(`onGetImage <- ${device.external_id}`);
-  const blueprint = findBlueprintByDevice(gladys, device);
-  if (!blueprint || typeof blueprint.onGetImage !== 'function') {
-    throw new Error(`No camera handler for ${device.external_id}`);
-  }
-  return blueprint.onGetImage(gladys, { device, config });
+  // The feature key is the last segment of the feature external id.
+  const key = feature.external_id.split(':').pop();
+  await tracker.command(gladys, config, device.external_id, key, value);
 });
 
 // --- Polling: Gladys asks to refresh a device --------------------------------
-// Gladys polls the devices published with a `poll_frequency` once a minute;
-// the poller reads them at the interval the user chose in the config.
-const pollDevice = createPoller();
-gladys.onPoll(async (device) => {
-  if (!(await pollDevice(gladys, device, config))) {
-    logger.debug(`onPoll skipped (not due) for ${device.external_id}`);
+// One read of the cloud feeds every collar: the tracker applies the refresh
+// interval of the config and skips the polls in between.
+gladys.onPoll(async () => {
+  if (!tracker.ready) {
+    return;
+  }
+  try {
+    if (await tracker.refreshIfDue(gladys, config)) {
+      await publishDevices();
+      await reportStatus();
+      refreshWidgets(gladys);
+    }
+  } catch (err) {
+    logger.error('onPoll: TryFi read failed', err.message);
+    await reportStatus(err);
+    throw err;
   }
 });
 
-// --- Manifest actions: buttons in the Configuration screen -------------------
-// Each action declared in the `actions` field of the manifest is registered
-// per key; the message resolved by the handler is displayed under the button
-// (the ack is awaited under the action's `timeout_seconds`, not the usual 5 s).
-for (const blueprint of DEVICE_BLUEPRINTS) {
-  for (const [actionKey, handler] of Object.entries(blueprint.actions ?? {})) {
-    gladys.onAction(actionKey, (fields) => handler(gladys, { fields, config }));
+// --- Manifest action: button in the Configuration screen ---------------------
+gladys.onAction('test_connection', async () => {
+  if (!tracker.ready) {
+    return MESSAGES.noCredentials;
   }
-}
-
-// The `identify` action targets ONE device chosen by the user, so it is not
-// owned by a single blueprint. Its manifest field declares
-// `"source": "devices"` (SDK v0.7+): instead of static `options`, the
-// Configuration screen fills the select with the integration's own created
-// devices, and the handler receives the chosen external_id as a field value.
-gladys.onAction('identify', (fields) => {
-  logger.info(`Action identify <- ${fields.device}`);
-  return identifyDevice(gladys, fields.device, config);
+  try {
+    await tracker.testLogin();
+    return MESSAGES.loginOk;
+  } catch (err) {
+    logger.error('test_connection failed', err.message);
+    return failureMessage(err);
+  }
 });
 
 // --- Scene actions: operations a scene author placed in a scene -------------
-// Each action declared in the `scene_actions` field of the manifest is
-// registered per key (SDK v0.14+, Gladys 5.1+). The handler receives the
-// RESOLVED fields and returns the declared outputs (see src/scenes.js). Scene
-// TRIGGERS need no handler: the devices fire them with publishSceneEvent (see
-// src/devices/motionSensor.js).
+// The scene TRIGGERS need no handler: the tracker fires them with
+// publishSceneEvent when a read of the cloud shows a transition.
 for (const [actionKey, handler] of Object.entries(SCENE_ACTIONS)) {
-  gladys.onSceneAction(actionKey, (fields) => handler(gladys, { fields, config }));
+  gladys.onSceneAction(actionKey, (fields) => handler(context, fields));
 }
 
 // --- Dashboard widgets -------------------------------------------------------
-// Each widget declared in the `widgets` field of the manifest is registered
-// per key (SDK v0.14+, Gladys 5.1+): Gladys pulls its content (ack awaited
-// under 15 s) and relays the taps on its `button` actions (see src/widgets.js).
 for (const [widgetKey, widget] of Object.entries(WIDGETS)) {
-  gladys.onWidgetGet(widgetKey, (request) => widget.get(gladys, { ...request, config }));
-  if (typeof widget.action === 'function') {
-    gladys.onWidgetAction(widgetKey, (actionKey, params, { settings }) =>
-      widget.action(gladys, { actionKey, params, settings, config }),
-    );
-  }
+  gladys.onWidgetGet(widgetKey, (request) => widget.get(context, request));
+  gladys.onWidgetAction(widgetKey, (actionKey, params, { settings }) =>
+    widget.action(context, { actionKey, params, settings }),
+  );
 }
 
 // --- Configuration updated by the user ---------------------------------------
 gladys.onConfigUpdated(async (newConfig) => {
   logger.info('onConfigUpdated -> new configuration received');
   config = normalizeConfig(newConfig);
-  // Re-publish the devices: some properties (the temperature unit) depend on it.
-  // publishDiscoveredDevices is idempotent (upsert by external_id).
-  await gladys.publishDiscoveredDevices(buildDiscoveredDevices(gladys, config));
-  // The reserved GLADYS_PREFER_LOCAL key arrives here like any other key:
-  // re-route the dual-channel devices, then reflect the ACTUAL outcome.
-  await publishDeviceTransports();
-  // The dashboard widget shows config-derived values (plug connection,
-  // observed location): nudge it instead of waiting for its content TTL.
-  refreshWidgets(gladys);
+  tracker.configure(config);
+  reportedStatus = null;
+  await syncAccount().catch(() => {});
 });
 
 // --- Connection lifecycle ----------------------------------------------------
-// The SDK itself logs the WebSocket lifecycle (connections, disconnections,
-// reconnection attempts) under the `gladys-sdk` name: no need to log it again
-// here, these handlers only run the integration's own (re)initialization.
 gladys.on('connected', async () => {
   try {
-    // 1) Fetch the config filled in by the user.
+    // Fetch the config filled in by the user, then read the account.
     config = normalizeConfig(await gladys.getConfig());
-
-    // 2) (Re)publish all devices as soon as we are connected.
-    await gladys.publishDiscoveredDevices(buildDiscoveredDevices(gladys, config));
-
-    // 3) Publish the per-device transport badge (cloud/local, dual-channel
-    // devices only). Lightweight channel: on a live switch, call it again
-    // without re-publishing the devices.
-    await publishDeviceTransports();
-    // The widget's computed rows (plug connection, observed location) follow
-    // the config and the transports just re-published, and the nudges sent
-    // while the socket was down were dropped: re-sync open dashboards too.
-    refreshWidgets(gladys);
-
-    // 4) Start the real-time subscriptions ("push" sensors, camera snapshots).
-    stopPushSubscriptions();
-    pushCleanups = DEVICE_BLUEPRINTS.filter((bp) => typeof bp.startPush === 'function').map((bp) =>
-      bp.startPush(gladys, config),
-    );
-
-    // 5) Report the application-level status, shown in the Configuration
-    // screen. Distinct from the container state machine: an integration can
-    // be RUNNING and still disconnected from its third-party service.
-    await gladys.setConnectionStatus(true);
+    tracker.configure(config);
+    await syncAccount();
   } catch (err) {
-    logger.error('Post-connection initialization failed', err);
-    await gladys
-      .setConnectionStatus(false, {
-        en: 'Initialization failed, check the integration logs.',
-        fr: "L'initialisation a échoué, consultez les logs de l'intégration.",
-      })
-      .catch(() => {});
+    // syncAccount already reported a TryFi failure; this one is the rest.
+    logger.error('Post-connection initialization failed', err.message);
   }
 });
-
-gladys.on('disconnected', () => {
-  stopPushSubscriptions();
-});
-
-// Publish the effective transport of every dual-channel device
-// ('local' | 'cloud' | 'unreachable'), rendered as a badge in the Gladys UI.
-// An entry can also flag a degraded state (`{ degraded: true, message }`,
-// SDK v0.7+): the badge keeps its transport color plus an orange dot, and the
-// tooltip shows the reason — see src/devices/plug.js.
-async function publishDeviceTransports() {
-  const entries = buildTransportEntries(gladys, config);
-  if (entries.length > 0) {
-    await gladys.publishTransports(entries);
-  }
-}
-
-function stopPushSubscriptions() {
-  for (const cleanup of pushCleanups) {
-    try {
-      cleanup?.();
-    } catch (err) {
-      logger.error('Push subscription cleanup failed', err);
-    }
-  }
-  pushCleanups = [];
-}
 
 // --- Graceful shutdown -------------------------------------------------------
-// The SDK stops the push subscriptions, disconnects cleanly and exits with
-// code 0 when the supervisor stops the container (SIGTERM/SIGINT).
 gladys.handleShutdown((signal) => {
   logger.info(`Received ${signal} -> graceful shutdown`);
-  stopPushSubscriptions();
 });
 
 // --- Startup -----------------------------------------------------------------
-logger.info('Starting the template integration...');
+logger.info('Starting the TryFi integration...');
 gladys.connect().catch((err) => {
   logger.error('Initial connection failed', err);
   process.exit(1);
