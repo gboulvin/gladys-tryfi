@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 534" width="800" height="534">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff7a45"/>
+      <stop offset="1" stop-color="#e8472b"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="534" fill="url(#bg)"/>
+  <!-- radar rings around the collar -->
+  <g fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="4">
+    <circle cx="400" cy="200" r="90"/>
+    <circle cx="400" cy="200" r="140"/>
+    <circle cx="400" cy="200" r="190"/>
+  </g>
+  <!-- collar ring -->
+  <circle cx="400" cy="200" r="62" fill="none" stroke="#ffffff" stroke-width="26"/>
+  <!-- tag with the GPS pin -->
+  <rect x="368" y="248" width="64" height="64" rx="18" fill="#2b2d42"/>
+  <path d="M400 262c-9 0-16 7-16 16 0 12 16 26 16 26s16-14 16-26c0-9-7-16-16-16z" fill="#ffffff"/>
+  <circle cx="400" cy="278" r="6" fill="#2b2d42"/>
+  <!-- name -->
+  <text x="400" y="430" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="96" font-weight="700" fill="#ffffff">TryFi</text>
+  <text x="400" y="480" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="28" fill="#ffffff" fill-opacity="0.9">GPS dog collar</text>
+</svg>
